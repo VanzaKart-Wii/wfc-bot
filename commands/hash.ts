@@ -12,18 +12,28 @@ const IKWID = 0x49;
 const LID = 0x29A;
 const OPID = 0x36B;
 const WTPID = 0x520;
+const VKID = 0x68;
+const VKBETAID = 0xCC;
+const SKID = 0x67;
 
 export const PackOpts = [
+    { name: "VanzaKart", value: VKID },
+    { name: "VanzaKartBeta", value: VKBETAID },
     { name: "Retro Rewind", value: RRID },
     { name: "CTGP-C", value: CTGPCID },
     { name: "Insane Kart Wii", value: IKWID },
     { name: "Luminous", value: LID },
     { name: "OptPack", value: OPID },
-    { name: "WTP", value: WTPID }
+    { name: "WTP", value: WTPID },
+    { name: "Silly", value: SKID}
 ];
 
 export function packIDToName(packID: number) {
     switch (packID) {
+    case VKID:
+        return "Vanza Kart";
+    case VKBETAID:
+        return "Vanza Kart Beta";
     case RRID:
         return "Retro Rewind";
     case CTGPCID:
@@ -36,6 +46,8 @@ export function packIDToName(packID: number) {
         return "OptPack";
     case WTPID:
         return "WTP";
+    case SKID:
+        return "Silly";
     default:
         return "Unknown Pack";
     }

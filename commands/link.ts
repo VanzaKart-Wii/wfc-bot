@@ -84,7 +84,7 @@ async function waitForLinkSuccess(interaction: ChatInputCommandInteraction<Cache
         const [success, res] = await makeRequest("/api/link", "POST", {
             secret: config.wfcSecret,
             pid: pid,
-            discordId: discordID,
+            discordID: discordID,
             action: "check"
         });
 
@@ -109,7 +109,7 @@ async function timeoutLink(interaction: ChatInputCommandInteraction<CacheType>, 
     const [success, res] = await makeRequest("/api/link", "POST", {
         secret: config.wfcSecret,
         pid: pid,
-        discordId: discordID,
+        discordID: discordID,
         action: "reset"
     });
 

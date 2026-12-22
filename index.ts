@@ -59,30 +59,45 @@ function findCommadFiles(root: string): string[] {
 client.once(Events.ClientReady, async function(readyClient) {
     console.log(`Logged in as ${readyClient.user.tag}`);
 
-    initChannels(client);
+    try {
+        await initChannels(client);
+    } catch (e) {
+        console.error("FATAL ERROR: Failed to initialize channels. Check channel IDs in config.json.");
+        console.error(e);
+        process.exit(1);
+    }
 
-    const commandsRoot = path.join(import.meta.dirname ?? __dirname, "commands");
-    const commandFiles = findCommadFiles(commandsRoot);
+    try {
+        const commandsRoot = path.join(import.meta.dirname ?? __dirname, "commands");
+        const commandFiles = findCommadFiles(commandsRoot);
 
-    // Because of really strange node behavior involving import and resolving
-    // promises, commands cannot be awaited, so a callback is used instead.
-    resolveCommands(commandFiles, (commands) => {
-        client.on(Events.InteractionCreate, async interaction => {
-            if (interaction.isAutocomplete())
-                handleAutocomplete(interaction, commands);
-            else if (interaction.isChatInputCommand())
-                handleCommand(interaction as ChatInputCommandInteraction<CacheType>, commands);
-            else if (interaction.isButton())
-                handleButton(interaction);
+        // Because of really strange node behavior involving import and resolving
+        // promises, commands cannot be awaited, so a callback is used instead.
+        resolveCommands(commandFiles, (commands) => {
+            client.on(Events.InteractionCreate, async interaction => {
+                if (interaction.isAutocomplete())
+                    handleAutocomplete(interaction, commands);
+                else if (interaction.isChatInputCommand())
+                    handleCommand(interaction as ChatInputCommandInteraction<CacheType>, commands);
+                else if (interaction.isButton())
+                    handleButton(interaction);
+            });
+
+            if (refresh) {
+                refreshCommands(commands).catch(e => {
+                    console.error("FATAL ERROR while refreshing slash commands:", e);
+                    process.exit(1);
+                });
+            }
+
+            const servicesRoot = path.join(import.meta.dirname ?? __dirname, "services");
+            const serviceFiles = fs.readdirSync(servicesRoot).filter(file => file.endsWith(".js"));
+            startServices(servicesRoot, serviceFiles);
         });
-
-        if (refresh)
-            refreshCommands(commands);
-
-        const servicesRoot = path.join(import.meta.dirname ?? __dirname, "services");
-        const serviceFiles = fs.readdirSync(servicesRoot).filter(file => file.endsWith(".js"));
-        startServices(servicesRoot, serviceFiles);
-    });
+    } catch (e) {
+        console.error("FATAL ERROR during commands/services initialization:", e);
+        process.exit(1);
+    }
 });
 
 client.login(config["token"]);
@@ -127,38 +142,43 @@ async function resolveCommands(files: string[], callback: (_: Dictionary<Command
     const ret: Dictionary<Command> = {};
 
     for (const file of files) {
-        let spec = await import(file);
-        spec = spec.default;
+        try {
+            let spec = await import(file);
+            spec = spec.default;
 
-        if (spec == undefined || spec == null)
-            continue;
+            if (spec == undefined || spec == null)
+                continue;
 
-        if ("init" in spec) {
-            try {
-                await spec.init();
+            if ("init" in spec) {
+                try {
+                    await spec.init();
+                }
+                catch (e) {
+                    console.error(`Failed to run init for spec ${file}, ${e}`);
+                }
             }
-            catch (e) {
-                console.error(`Failed to run init for spec ${file}, ${e}`);
+
+            // Set default permissions
+            if (!("adminOnly" in spec))
+                spec.adminOnly = true;
+
+            if (!("modOnly" in spec))
+                spec.modOnly = false;
+
+            if (!("bktOnly" in spec))
+                spec.bktOnly = false;
+
+            if ("data" in spec && "exec" in spec) {
+                const name = path.basename(file, ".js");
+                console.log(`Registered command ${name} from file ${file}`);
+                ret[name] = spec;
             }
+            else
+                console.error(`The command at ${file} is missing a required data or exec property`);
         }
-
-        // Set default permissions
-        if (!("adminOnly" in spec))
-            spec.adminOnly = true;
-
-        if (!("modOnly" in spec))
-            spec.modOnly = false;
-
-        if (!("bktOnly" in spec))
-            spec.bktOnly = false;
-
-        if ("data" in spec && "exec" in spec) {
-            const name = path.basename(file, ".js");
-            console.log(`Registered command ${name} from file ${file}`);
-            ret[name] = spec;
+        catch (e) {
+            console.error(`Failed to load command file ${file}:`, e);
         }
-        else
-            console.error(`The command at ${file} is missing a required data or exec property`);
     }
 
     callback(ret);
@@ -166,21 +186,26 @@ async function resolveCommands(files: string[], callback: (_: Dictionary<Command
 
 async function startServices(root: string, files: string[]) {
     for (const file of files) {
-        let spec = await import(path.join(root, file));
-        spec = spec.default;
+        try {
+            let spec = await import(path.join(root, file));
+            spec = spec.default;
 
-        if (spec == undefined || spec == null)
-            continue;
+            if (spec == undefined || spec == null)
+                continue;
 
-        if ("register" in spec) {
-            try {
-                spec.register();
+            if ("register" in spec) {
+                try {
+                    spec.register();
+                }
+                catch (e) {
+                    console.error(`Error starting service ${file}: ${e}.`);
+                }
+
+                console.log(`Started service ${file}`);
             }
-            catch (e) {
-                console.error(`Error starting service ${file}: ${e}.`);
-            }
-
-            console.log(`Started service ${file}`);
+        }
+        catch (e) {
+            console.error(`Failed to load service file ${file}:`, e);
         }
     }
 }
